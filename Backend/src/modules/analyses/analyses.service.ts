@@ -1,8 +1,9 @@
-import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, desc, count, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db } from "#src/config/db.js";
 import { env } from "#src/config/env.js";
 import { ragCall } from "#src/modules/rag/rag.client.js";
-import { analyses, findings } from "#src/modules/analyses/schema/analyses.schema.js";
+import { users } from "#src/modules/users/schema/users.schema.js";
+import { analyses, findings, findingReviews } from "#src/modules/analyses/schema/analyses.schema.js";
 
 type Severity = "alto" | "medio" | "leve";
 const SEVERITIES: Severity[] = ["alto", "medio", "leve"];
@@ -145,4 +146,50 @@ export function enqueueMitigations(analysisId: number) {
       pendingMitigations.delete(analysisId);
     }
   });
+}
+
+/**
+ * Etapa que ve el usuario en el historial:
+ *  analizando (en cola o en proceso) -> revision (la IA terminó, falta revisar) -> completo | rechazado (ya revisado); error si falló.
+ * La revisión se hace por hallazgo: está terminada cuando ninguno queda pendiente. Si todos fueron rechazados, el análisis queda
+ * rechazado. Un análisis sin hallazgos no tiene nada que revisar y queda completo, sin revisor.
+ */
+export type ReviewStage = "analizando" | "revision" | "completo" | "rechazado" | "error";
+
+export async function reviewSummary(analysisIds: number[]) {
+  const byStatus = new Map<number, Record<string, number>>();
+  const last = new Map<number, { reviewedAt: Date | null; reviewedBy: string }>();
+  if (analysisIds.length) {
+    const counts = await db
+      .select({ analysisId: findings.analysisId, status: findings.status, n: count() })
+      .from(findings)
+      .where(inArray(findings.analysisId, analysisIds))
+      .groupBy(findings.analysisId, findings.status);
+    for (const c of counts) byStatus.set(c.analysisId, { ...byStatus.get(c.analysisId), [c.status]: c.n });
+
+    const reviews = await db
+      .select({ analysisId: findings.analysisId, reviewedAt: findingReviews.createdAt, reviewedBy: users.fullName })
+      .from(findingReviews)
+      .innerJoin(findings, eq(findings.id, findingReviews.findingId))
+      .innerJoin(users, eq(users.id, findingReviews.reviewerId))
+      .where(inArray(findings.analysisId, analysisIds))
+      .orderBy(desc(findingReviews.id));
+    for (const r of reviews) if (!last.has(r.analysisId)) last.set(r.analysisId, { reviewedAt: r.reviewedAt, reviewedBy: r.reviewedBy });
+  }
+
+  return (analysisId: number, status: string) => {
+    let stage: ReviewStage;
+    if (status === "error") stage = "error";
+    else if (status !== "completado") stage = "analizando";
+    else {
+      const c = byStatus.get(analysisId) ?? {};
+      const total = Object.values(c).reduce((a, b) => a + b, 0);
+      if ((c.pendiente ?? 0) > 0 || (total > 0 && !last.has(analysisId))) stage = "revision";
+      else if (total > 0 && c.rechazado === total) stage = "rechazado";
+      else stage = "completo";
+    }
+    const done = stage === "completo" || stage === "rechazado";
+    const l = done ? last.get(analysisId) : undefined;
+    return { stage, reviewedAt: l?.reviewedAt ?? null, reviewedBy: l?.reviewedBy ?? null };
+  };
 }

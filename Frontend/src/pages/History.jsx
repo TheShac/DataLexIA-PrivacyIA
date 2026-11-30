@@ -15,7 +15,7 @@ export default function History() {
   const findings = rows.reduce((n, r) => n + (r.countHigh ?? 0) + (r.countMedium ?? 0) + (r.countLow ?? 0), 0)
 
   return (
-    <main className="page">
+    <main className="page full">
       <PageHead eyebrow="Trazabilidad" title="Historial de análisis">Consulta los análisis realizados y abre su resultado.</PageHead>
       <ErrorBox error={error} onRetry={reload} />
       {loading && !data ? <Loading /> : (
@@ -24,21 +24,23 @@ export default function History() {
             <Stat label="Análisis" value={rows.length} />
             <Stat label="Documentos analizados" value={new Set(rows.map((r) => r.documentId)).size} />
             <Stat label="Hallazgos" value={findings} />
-            <Stat label="Completados" value={`${rows.filter((r) => r.status === 'completado').length} / ${rows.length}`} />
+            <Stat label="Completados" value={`${rows.filter((r) => r.stage === 'completo').length} / ${rows.length}`} />
           </div>
-          <div className="layout-2">
+          <div className="layout-2 history">
             <Card title="Análisis recientes">
               <div className="table-wrap">
-                <table>
-                  <thead><tr><th>Documento</th><th>Fecha</th><th>Solicitó</th><th>Hallazgos</th><th>Estado</th></tr></thead>
+                <table className="history-table">
+                  <thead><tr><th>Documento</th><th>Fecha solicitud</th><th>Solicitó</th><th>Fecha revisión</th><th>Revisó</th><th>Hallazgos</th><th>Estado</th></tr></thead>
                   <tbody>
                     {rows.map((r) => (
                       <tr key={r.id} className="clickable" onClick={() => navigate(`/analisis/${r.id}`)}>
                         <td><b>{r.documentTitle}</b></td>
                         <td>{fmtDate(r.createdAt, true)}</td>
                         <td>{r.requestedBy}</td>
+                        <td>{r.reviewedAt ? fmtDate(r.reviewedAt, true) : '—'}</td>
+                        <td>{r.reviewedBy ?? '—'}</td>
                         <td>{r.status === 'completado' ? (r.countHigh ?? 0) + (r.countMedium ?? 0) + (r.countLow ?? 0) : '—'}</td>
-                        <td><StatusBadge status={r.status} /></td>
+                        <td><StatusBadge status={r.stage} /></td>
                       </tr>
                     ))}
                   </tbody>

@@ -10,6 +10,11 @@ export const ANALYSIS_STATUS = {
   en_proceso: { label: 'Analizando', bg: '#dbeafe', fg: '#1e3a8a' },
   completado: { label: 'Completado', bg: '#dcfce7', fg: '#14532d' },
   error: { label: 'Error', bg: '#fee2e2', fg: '#7f1d1d' },
+  // Etapas del historial (ver reviewSummary en el backend)
+  analizando: { label: 'Analizando', bg: '#dbeafe', fg: '#1e3a8a' },
+  revision: { label: 'En revisión', bg: '#fef3c7', fg: '#78350f' },
+  completo: { label: 'Completo', bg: '#dcfce7', fg: '#14532d' },
+  rechazado: { label: 'Rechazado', bg: '#fee2e2', fg: '#7f1d1d' },
 }
 
 export const FINDING_STATUS = {

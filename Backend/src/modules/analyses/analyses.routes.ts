@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Router } from "express";
-import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "#src/config/db.js";
 import { authMiddleware, requirePermission } from "#src/middlewares/auth.middleware.js";
@@ -8,13 +8,14 @@ import { uploadFile } from "#src/middlewares/upload.middleware.js";
 import { audit } from "#src/modules/auth/auth.service.js";
 import { users } from "#src/modules/users/schema/users.schema.js";
 import { documents } from "#src/modules/documents/schema/documents.schema.js";
-import { analyses, findings } from "#src/modules/analyses/schema/analyses.schema.js";
+import { analyses, findings, findingReviews } from "#src/modules/analyses/schema/analyses.schema.js";
 import {
   captureConfig,
   enqueueAnalysis,
   enqueueMitigations,
   hasPendingMitigations,
   recomputePriority,
+  reviewSummary,
 } from "#src/modules/analyses/analyses.service.js";
 import { buildDpia } from "#src/modules/analyses/dpia.service.js";
 import { findOriginal, saveOriginal } from "#src/modules/analyses/storage.service.js";
@@ -110,7 +111,8 @@ router.get("/", requirePermission("analyses.read"), async (req, res, next) => {
       .innerJoin(users, eq(users.id, analyses.requestedBy))
       .where(and(...conds))
       .orderBy(desc(analyses.id));
-    res.json(rows);
+    const review = await reviewSummary(rows.map((r) => r.id));
+    res.json(rows.map((r) => ({ ...r, ...review(r.id, r.status) })));
   } catch (err) {
     next(err);
   }
