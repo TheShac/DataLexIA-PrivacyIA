@@ -42,6 +42,24 @@ export const initials = (name = '') =>
     .map((p) => p[0].toUpperCase())
     .join('')
 
+export const AUDIT_ACTION = {
+  'analysis.request': 'Inició un análisis',
+  'document.upload': 'Subió a la base de conocimiento',
+  'document.update': 'Editó en la base de conocimiento',
+  'document.enable': 'Autorizó en la base de conocimiento',
+  'document.disable': 'Desautorizó en la base de conocimiento',
+  'document.archive': 'Archivó de la base de conocimiento',
+  'document.delete': 'Eliminó de la base de conocimiento',
+}
+
+// Lo que decidió el revisor sobre un hallazgo.
+export const REVIEW_DECISION = {
+  aprobado: 'Aprobó un hallazgo',
+  modificado: 'Modificó un hallazgo',
+  rechazado: 'Rechazó un hallazgo',
+  segunda_revision: 'Pidió segunda revisión de un hallazgo',
+}
+
 export function fmtBytes(b) {
   return b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`
 }

@@ -7,6 +7,7 @@ import analysesRoutes from "#src/modules/analyses/analyses.routes.js";
 import findingsRoutes from "#src/modules/findings/findings.routes.js";
 import chatRoutes from "#src/modules/chat/chat.routes.js";
 import feedbackRoutes from "#src/modules/feedback/feedback.routes.js";
+import auditRoutes from "#src/modules/audit/audit.routes.js";
 import { authMiddleware } from "#src/middlewares/auth.middleware.js";
 
 const router = Router();
@@ -22,6 +23,7 @@ router.use("/analyses", analysesRoutes);
 router.use("/findings", findingsRoutes);
 router.use("/chat", chatRoutes);
 router.use("/feedback", feedbackRoutes);
+router.use("/audit", auditRoutes);
 router.use("/rag", authMiddleware, ragRoutes);
 
 export default router;
