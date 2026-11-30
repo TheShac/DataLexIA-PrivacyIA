@@ -1,9 +1,20 @@
 import type { Request, Response } from "express";
 import { Readable } from "node:stream";
+import { Agent, fetch, FormData as UndiciFormData, type RequestInit, type Response as UpstreamResponse } from "undici";
 import { env } from "#src/config/env.js";
 
 // La revisión de cumplimiento puede tardar varios minutos (modelo local).
 const TIMEOUT_MS = 30 * 60 * 1000;
+
+// fetch corta por su cuenta a los 5 minutos sin cabeceras o sin datos; se desactiva para que mande TIMEOUT_MS.
+const dispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
+
+/** undici no reconoce el FormData global de Node: se copia al suyo. */
+const toUndiciForm = (form: FormData): UndiciFormData => {
+  const copy = new UndiciFormData();
+  for (const [name, value] of form) copy.append(name, value);
+  return copy;
+};
 
 /** Cabecera con la clave de FastAPI; la clave vive solo en el Backend y nunca llega al navegador. */
 const apiKeyHeader = (): Record<string, string> => (env.fastapiApiKey ? { "x-api-key": env.fastapiApiKey } : {});
@@ -21,6 +32,7 @@ export async function forward(req: Request, res: Response, path: string): Promis
 
   const init: RequestInit & { duplex?: "half" } = {
     method: req.method,
+    dispatcher,
     signal: AbortSignal.timeout(TIMEOUT_MS),
   };
 
@@ -41,7 +53,7 @@ export async function forward(req: Request, res: Response, path: string): Promis
 
   init.headers = { ...(init.headers as Record<string, string> | undefined), ...apiKeyHeader() };
 
-  let upstream: globalThis.Response;
+  let upstream: UpstreamResponse;
   try {
     upstream = await fetch(url, init);
   } catch (err) {
@@ -68,13 +80,14 @@ export interface RagResult<T = any> {
  * si responde con error HTTP devuelve { ok: false } para que el llamador decida.
  */
 export async function ragCall<T = any>(method: "GET" | "POST" | "DELETE", path: string, payload?: FormData | Record<string, unknown>): Promise<RagResult<T>> {
-  let upstream: globalThis.Response;
+  let upstream: UpstreamResponse;
   try {
     const isForm = payload instanceof FormData;
     upstream = await fetch(env.fastapiUrl + path, {
       method,
       headers: { ...(payload && !isForm ? { "content-type": "application/json" } : {}), ...apiKeyHeader() },
-      body: payload ? (isForm ? payload : JSON.stringify(payload)) : undefined,
+      body: payload ? (isForm ? toUndiciForm(payload) : JSON.stringify(payload)) : undefined,
+      dispatcher,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
@@ -97,13 +110,14 @@ export async function ragCall<T = any>(method: "GET" | "POST" | "DELETE", path: 
  * Como ragCall (POST con JSON), pero entrega la respuesta sin leer, para consumirla a medida que llega.
  * `signal` permite cortar la generación si el cliente se desconecta.
  */
-export async function ragStream(path: string, payload: Record<string, unknown>, signal: AbortSignal): Promise<globalThis.Response> {
+export async function ragStream(path: string, payload: Record<string, unknown>, signal: AbortSignal): Promise<UpstreamResponse> {
   try {
     return await fetch(env.fastapiUrl + path, {
       method: "POST",
       headers: { "content-type": "application/json", ...apiKeyHeader() },
       body: JSON.stringify(payload),
       signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
+      dispatcher,
     });
   } catch (err) {
     const timedOut = err instanceof Error && err.name === "TimeoutError";
