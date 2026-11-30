@@ -7,6 +7,7 @@ import { NAV } from './lib/nav'
 import Admin from './pages/Admin'
 import Analysis, { AnalysisIndex } from './pages/Analysis'
 import History from './pages/History'
+import Landing from './pages/Landing'
 import Login from './pages/Login'
 import Reports from './pages/Reports'
 import Upload from './pages/Upload'
@@ -15,7 +16,8 @@ import Upload from './pages/Upload'
 function Guard({ perms, children }) {
   const { user, loading, can } = useAuth()
   if (loading) return <Loading />
-  if (!user) return <Navigate to="/login" replace />
+  // Sin sesión: quien entra a la raíz ve la presentación; un enlace a una pantalla interna pide acceso.
+  if (!user) return <Navigate to={window.location.pathname === '/' ? '/inicio' : '/login'} replace />
   if (perms && !perms.some(can)) {
     // Sin permiso para esta pantalla: se lleva al usuario a la primera que sí puede ver.
     const home = NAV.find((i) => i.perms.some(can))
@@ -32,6 +34,7 @@ export default function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/inicio" element={<Landing />} />
           <Route element={<Guard><Layout /></Guard>}>
             <Route index element={guarded(['analyses.run'], <Upload />)} />
             <Route path="analisis" element={guarded(['analyses.read'], <AnalysisIndex />)} />
