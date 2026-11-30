@@ -9,7 +9,9 @@ import { validate } from "#src/middlewares/validate.middleware.js";
 import { authMiddleware, requirePermission } from "#src/middlewares/auth.middleware.js";
 import { audit } from "#src/modules/auth/auth.service.js";
 import { documents } from "#src/modules/documents/schema/documents.schema.js";
-import { archiveDocument, ragUpload, type DocumentRow } from "#src/modules/documents/documents.service.js";
+import { analyses } from "#src/modules/analyses/schema/analyses.schema.js";
+import { archiveDocument, ragRemove, ragUpload, type DocumentRow } from "#src/modules/documents/documents.service.js";
+import { deleteOriginal, findOriginal, saveOriginal } from "#src/modules/analyses/storage.service.js";
 
 const router = Router();
 router.use(authMiddleware);
@@ -93,6 +95,9 @@ router.post("/", requirePermission("documents.upload"), uploadFile, async (req, 
     });
     const id = ins.insertId;
 
+    // Se guarda el original para poder mostrarlo en la vista previa; si falla, la carga sigue igual.
+    await saveOriginal(sha256, file.buffer).catch((err) => console.error("[documents] no se pudo guardar el original:", err));
+
     let rag;
     try {
       rag = await ragUpload(category, file);
@@ -159,6 +164,26 @@ router.get("/:id", requirePermission("documents.read"), async (req, res, next) =
   }
 });
 
+// Archivo original, para la vista previa (modal de Administración).
+router.get("/:id/file", requirePermission("documents.read"), async (req, res, next) => {
+  try {
+    const id = parseId(req.params.id);
+    if (Number.isNaN(id)) return res.status(400).json({ error: "ID inválido" });
+    const doc = await getDoc(id);
+    if (!doc) return res.status(404).json({ error: "Documento no encontrado" });
+    const file = await findOriginal(doc.sha256);
+    if (!file) return res.status(404).json({ error: "El archivo original no está guardado. Vuelve a subirlo para ver la vista previa." });
+    await audit(req, { action: "document.file_view", entityType: "document", entityId: id });
+    // Siempre como descarga y sin caché: el navegador no debe interpretarlo ni retenerlo.
+    res.setHeader("content-type", "application/octet-stream");
+    res.setHeader("content-disposition", `attachment; filename*=UTF-8''${encodeURIComponent(doc.filename)}`);
+    res.setHeader("cache-control", "private, no-store");
+    res.sendFile(file, { cacheControl: false }, (err) => err && next(err));
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Editar metadatos (título y vigencia).
 router.patch("/:id", requirePermission("documents.manage"), validate(patchSchema), async (req, res, next) => {
   try {
@@ -216,6 +241,38 @@ router.delete("/:id", requirePermission("documents.manage"), async (req, res, ne
     if (!r.ok) return res.status(502).json({ error: "No se pudo retirar el documento del índice de FastAPI", detail: r.detail });
     await audit(req, { action: "document.archive", entityType: "document", entityId: id });
     res.json(await getDoc(id));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Eliminar definitivamente: lo saca del índice RAG, borra el registro y el archivo guardado. No se puede deshacer.
+router.delete("/:id/permanent", requirePermission("documents.manage"), async (req, res, next) => {
+  try {
+    const id = parseId(req.params.id);
+    if (Number.isNaN(id)) return res.status(400).json({ error: "ID inválido" });
+    const doc = await getDoc(id);
+    if (!doc) return res.status(404).json({ error: "Documento no encontrado" });
+    if (doc.category === "analisis") return res.status(409).json({ error: "Este documento pertenece a un análisis y no se elimina desde aquí" });
+
+    const [used] = await db.select({ id: analyses.id }).from(analyses).where(eq(analyses.documentId, id)).limit(1);
+    if (used) return res.status(409).json({ error: "El documento tiene análisis asociados y no se puede eliminar" });
+
+    const removed = await ragRemove(doc);
+    if (!removed.ok) return res.status(502).json({ error: "No se pudo retirar el documento del índice de FastAPI", detail: removed.detail });
+
+    await db.transaction(async (tx) => {
+      // Las versiones posteriores dejan de apuntar a este registro.
+      await tx.update(documents).set({ previousVersionId: null }).where(eq(documents.previousVersionId, id));
+      await tx.delete(documents).where(eq(documents.id, id));
+    });
+
+    // El archivo se comparte por hash: solo se borra si ningún otro registro lo usa.
+    const [shared] = await db.select({ id: documents.id }).from(documents).where(eq(documents.sha256, doc.sha256)).limit(1);
+    if (!shared) await deleteOriginal(doc.sha256).catch((err) => console.error("[documents] no se pudo borrar el original:", err));
+
+    await audit(req, { action: "document.delete", entityType: "document", entityId: id, details: { filename: doc.filename, title: doc.title, version: doc.version, category: doc.category } });
+    res.json({ deleted: id });
   } catch (err) {
     next(err);
   }

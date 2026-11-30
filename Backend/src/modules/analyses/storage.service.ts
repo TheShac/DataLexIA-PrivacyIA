@@ -5,7 +5,7 @@
  * El nombre en disco es el SHA-256 del contenido (nunca el nombre que envía el usuario), así que no hay
  * rutas manipulables y el mismo archivo subido dos veces ocupa una sola vez.
  */
-import { access, mkdir, writeFile } from "node:fs/promises";
+import { access, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { env } from "#src/config/env.js";
 
@@ -32,4 +32,9 @@ export async function findOriginal(sha256: string): Promise<string | null> {
     () => file,
     () => null,
   );
+}
+
+/** Borra el archivo guardado (si existe). El llamador debe asegurarse de que ningún otro registro lo use. */
+export async function deleteOriginal(sha256: string) {
+  await rm(pathFor(sha256), { force: true });
 }

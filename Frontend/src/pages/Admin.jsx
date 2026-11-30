@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api } from '../api/client'
 import { useAuth } from '../auth/context'
 import { Badge, Card, ErrorBox, Loading, Modal, PageHead } from '../components/ui'
+import DocumentViewerModal from '../components/DocumentViewerModal'
 import { ROLE_LABEL, fmtBytes, fmtDate } from '../lib/format'
 import { useFetch } from '../lib/useFetch'
 
@@ -146,6 +147,7 @@ function Knowledge() {
   }
 
   const manage = can('documents.manage')
+  const [viewing, setViewing] = useState(null)
 
   return (
     <Card
@@ -163,13 +165,14 @@ function Knowledge() {
         </div>
       )}
     >
+      {viewing && <DocumentViewerModal doc={viewing} onClose={() => setViewing(null)} />}
       {notice && <div className="alert ok" style={{ marginBottom: 12 }}>{notice}</div>}
       <ErrorBox error={docs.error} onRetry={docs.reload} />
       <ErrorBox error={error} />
       {docs.loading && !docs.data ? <Loading /> : (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Documento</th><th>Versión</th><th>Estado</th><th>Fuente</th>{manage && <th />}</tr></thead>
+            <thead><tr><th>Documento</th><th>Versión</th><th>Estado</th><th>Fuente</th><th /></tr></thead>
             <tbody>
               {rows.map((d) => (
                 <tr key={d.id}>
@@ -177,22 +180,32 @@ function Knowledge() {
                   <td>v{d.version}</td>
                   <td><Badge bg={DOC_STATUS[d.status][0]} fg={DOC_STATUS[d.status][1]}>{d.status}</Badge></td>
                   <td>{d.isEnabledSource ? <Badge bg="#dbeafe" fg="#1e3a8a">Autorizado</Badge> : <span className="muted small">No autorizado</span>}</td>
-                  {manage && (
-                    <td>
-                      <div className="btn-row">
-                        {d.status === 'indexado' && (
-                          <button className="btn sm" onClick={() => run(() => api(`/documents/${d.id}/${d.isEnabledSource ? 'disable' : 'enable'}`, { method: 'POST' }))}>
-                            {d.isEnabledSource ? 'Desautorizar' : 'Autorizar'}
-                          </button>
-                        )}
-                        {d.status !== 'archivado' && (
-                          <button className="btn sm danger" onClick={() => window.confirm(`¿Archivar «${d.title}»? Se quitará del índice.`) && run(() => api(`/documents/${d.id}`, { method: 'DELETE' }))}>
-                            Archivar
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  )}
+                  <td>
+                    <div className="btn-row">
+                      <button className="btn sm" onClick={() => setViewing(d)}>Ver</button>
+                      {manage && d.status === 'indexado' && (
+                        <button className="btn sm" onClick={() => run(() => api(`/documents/${d.id}/${d.isEnabledSource ? 'disable' : 'enable'}`, { method: 'POST' }))}>
+                          {d.isEnabledSource ? 'Desautorizar' : 'Autorizar'}
+                        </button>
+                      )}
+                      {manage && d.status !== 'archivado' && (
+                        <button className="btn sm danger" onClick={() => window.confirm(`¿Archivar «${d.title}»? Se quitará del índice.`) && run(() => api(`/documents/${d.id}`, { method: 'DELETE' }))}>
+                          Archivar
+                        </button>
+                      )}
+                      {manage && (
+                        <button
+                          className="btn sm danger"
+                          onClick={() =>
+                            window.confirm(`¿Eliminar «${d.title}» definitivamente? Se borra del índice, del catálogo y del disco. No se puede deshacer.`) &&
+                            run(() => api(`/documents/${d.id}/permanent`, { method: 'DELETE' }))
+                          }
+                        >
+                          Eliminar
+                        </button>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>

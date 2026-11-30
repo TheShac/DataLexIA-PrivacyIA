@@ -250,3 +250,18 @@ tr.clickable:hover { background: var(--blue-50); }
 .stars button.on { color: #f59e0b; }
 .feedback { border-top: 1px dashed var(--line-strong); padding-top: 10px; }
 .mark.rejected { text-decoration: line-through; opacity: .6; }
+
+/* Visor de documentos (modal grande, adaptable a pantallas chicas) */
+.modal.viewer { width: min(1100px, 100%); height: min(92vh, 1000px); max-height: none; padding: 20px; overflow: hidden; }
+.viewer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.viewer-head h2 { overflow-wrap: anywhere; }
+.viewer-body { flex: 1; min-height: 0; }
+@media (max-width: 640px) { .overlay { padding: 0; } .modal.viewer { width: 100%; height: 100%; border-radius: 0; padding: 14px; } }
+
+/* Registro de auditoría */
+.audit-list { list-style: none; margin: 0 0 12px; padding: 0; max-height: 70vh; overflow-y: auto; }
+.audit-list li { padding: 10px 2px; border-bottom: 1px solid #e2e8f0; overflow-wrap: anywhere; }
+.audit-list li:last-child { border-bottom: 0; }
+.audit-detail { font-style: italic; }
+.audit-list li.clickable { cursor: pointer; }
+.audit-list li.clickable:hover { background: var(--blue-50); }
