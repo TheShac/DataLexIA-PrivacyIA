@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { Agent, fetch, FormData as UndiciFormData, type RequestInit, type Response as UpstreamResponse } from "undici";
 import { env } from "#src/config/env.js";
 
-// La revisión de cumplimiento puede tardar varios minutos (modelo local).
+// El modelo local es lento. La revisión de documentos usa su propio máximo (env.complianceTimeoutMinutes).
 const TIMEOUT_MS = 30 * 60 * 1000;
 
 // fetch corta por su cuenta a los 5 minutos sin cabeceras o sin datos; se desactiva para que mande TIMEOUT_MS.
@@ -79,7 +79,7 @@ export interface RagResult<T = any> {
  * Llamada interna a FastAPI (sin reenviar al cliente). Lanza 502/504 si FastAPI no responde;
  * si responde con error HTTP devuelve { ok: false } para que el llamador decida.
  */
-export async function ragCall<T = any>(method: "GET" | "POST" | "DELETE", path: string, payload?: FormData | Record<string, unknown>): Promise<RagResult<T>> {
+export async function ragCall<T = any>(method: "GET" | "POST" | "DELETE", path: string, payload?: FormData | Record<string, unknown>, timeoutMs = TIMEOUT_MS): Promise<RagResult<T>> {
   let upstream: UpstreamResponse;
   try {
     const isForm = payload instanceof FormData;
@@ -88,7 +88,7 @@ export async function ragCall<T = any>(method: "GET" | "POST" | "DELETE", path: 
       headers: { ...(payload && !isForm ? { "content-type": "application/json" } : {}), ...apiKeyHeader() },
       body: payload ? (isForm ? toUndiciForm(payload) : JSON.stringify(payload)) : undefined,
       dispatcher,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
     const timedOut = err instanceof Error && err.name === "TimeoutError";

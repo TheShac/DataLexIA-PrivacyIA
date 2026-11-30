@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db } from "#src/config/db.js";
+import { env } from "#src/config/env.js";
 import { ragCall } from "#src/modules/rag/rag.client.js";
 import { analyses, findings } from "#src/modules/analyses/schema/analyses.schema.js";
 
@@ -50,7 +51,7 @@ async function runAnalysis(analysisId: number, file: UploadedFile, k?: number) {
   try {
     const form = new FormData();
     form.append("file", new Blob([file.buffer], { type: file.mimetype }), file.originalname);
-    const r = await ragCall("POST", `/compliance${k ? `?k=${k}` : ""}`, form);
+    const r = await ragCall("POST", `/compliance${k ? `?k=${k}` : ""}`, form, env.complianceTimeoutMinutes * 60_000);
     if (!r.ok) throw new Error(`FastAPI respondió ${r.status}: ${JSON.stringify(r.body).slice(0, 500)}`);
 
     const report = r.body;
