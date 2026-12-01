@@ -1,0 +1,25 @@
+FROM docker.io/library/node:24-alpine AS base
+RUN npm install -g pnpm@11.23.0
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+
+FROM base AS build
+RUN pnpm install --frozen-lockfile
+COPY tsconfig.json ./
+COPY src ./src
+RUN pnpm build
+
+FROM base AS deps
+RUN pnpm install --frozen-lockfile --prod
+
+FROM docker.io/library/node:24-alpine
+ENV NODE_ENV=production
+WORKDIR /app
+COPY package.json ./
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY drizzle ./drizzle
+RUN mkdir storage && chown node:node storage
+USER node
+EXPOSE 3000
+CMD ["node", "dist/server.js"]

@@ -1,0 +1,99 @@
+# DataLexIA en Podman:  podman compose up -d --build
+# Entrada única: http://localhost
+# Ollama NO va en contenedor: corre en el equipo anfitrión (usa la GPU y los modelos ya descargados).
+name: datalexia
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: nginx/Containerfile
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-80}:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./Backend
+      dockerfile: Containerfile
+    image: datalexia-backend
+    environment: &backend-env
+      PORT: 3000
+      DATABASE_URL: mysql://root:${MYSQL_ROOT_PASSWORD:?falta en .env}@mysql:3306/datalexia
+      JWT_SECRET: ${JWT_SECRET:?falta en .env}
+      FASTAPI_URL: http://rag:8000
+      FASTAPI_API_KEY: ${RAG_API_KEY:-}
+      STORAGE_DIR: /app/storage
+    volumes:
+      - backend-storage:/app/storage
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rag:
+        condition: service_started
+    restart: unless-stopped
+
+  # Crea las tablas, los roles y el primer administrador, y termina.
+  migrate:
+    image: datalexia-backend
+    command: sh -c "node dist/config/migrate.js && node dist/config/seed-admin.js"
+    environment:
+      <<: *backend-env
+      ADMIN_NAME: ${ADMIN_NAME:-Administrador}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?falta en .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?falta en .env}
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  rag:
+    build:
+      context: ${FASTAPI_DIR:-../fastapi-app}
+      dockerfile: Containerfile
+    environment:
+      RAG_DATABASE_URL: postgresql://rag:${POSTGRES_PASSWORD:?falta en .env}@postgres:5432/rag
+      RAG_OLLAMA_HOST: ${OLLAMA_URL:-http://host.containers.internal:11434}
+      RAG_API_KEY: ${RAG_API_KEY:-}
+      RAG_CHAT_MODEL: ${RAG_CHAT_MODEL:-qwen2.5:7b}
+      RAG_EMBED_MODEL: ${RAG_EMBED_MODEL:-bge-m3}
+    volumes:
+      - rag-logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  mysql:
+    image: docker.io/library/mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?falta en .env}
+      MYSQL_DATABASE: datalexia
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      retries: 30
+    restart: unless-stopped
+
+  postgres:
+    image: docker.io/pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta en .env}
+      POSTGRES_DB: rag
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "rag", "-d", "rag"]
+      interval: 5s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+  postgres-data:
+  backend-storage:
+  rag-logs:

@@ -1,0 +1,16 @@
+# Compila el Frontend y lo sirve con nginx, que además reenvía /api al Backend.
+# El contexto de construcción es la raíz del repositorio.
+FROM docker.io/library/node:24-alpine AS build
+RUN npm install -g pnpm@11.23.0
+WORKDIR /app
+COPY Frontend/package.json Frontend/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY Frontend/index.html Frontend/vite.config.js ./
+COPY Frontend/public ./public
+COPY Frontend/src ./src
+RUN pnpm build
+
+FROM docker.io/library/nginx:alpine
+COPY nginx/nginx.container.conf /etc/nginx/nginx.conf
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 80
