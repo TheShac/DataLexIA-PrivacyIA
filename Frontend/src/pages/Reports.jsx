@@ -4,8 +4,23 @@ import remarkGfm from 'remark-gfm'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { Badge, Card, ErrorBox, Loading, PageHead, SeverityBadge, Stat } from '../components/ui'
-import { fmtDate } from '../lib/format'
+import { SEVERITY, fmtDate } from '../lib/format'
 import { useFetch } from '../lib/useFetch'
+
+/** Las tablas del borrador pueden ser más anchas que la tarjeta: hacen scroll dentro de ella. */
+function MdTable({ children }) {
+  return (
+    <div className="table-wrap">
+      <table>{children}</table>
+    </div>
+  )
+}
+/** Una celda que solo dice alto, medio o leve se muestra con el color de su gravedad, como en el resto de la app. */
+function MdCell({ children }) {
+  const only = Array.isArray(children) && children.length === 1 ? children[0] : children
+  return <td>{typeof only === 'string' && SEVERITY[only] ? <SeverityBadge severity={only} /> : children}</td>
+}
+const MD_COMPONENTS = { table: MdTable, td: MdCell }
 
 function Report({ id }) {
   const [dlError, setDlError] = useState(null)
@@ -40,7 +55,7 @@ function Report({ id }) {
         <Stat label="Medios" value={a.countMedium ?? 0} />
         <Stat label="Con medida propuesta" value={`${live.filter((f) => f.mitigation).length} / ${live.length}`} />
       </div>
-      <div className="layout-2 even">
+      <div className="reports-grid">
         <Card title="Vista previa del reporte">
           <div className="stack">
             <div>
@@ -73,7 +88,7 @@ function Report({ id }) {
           <ErrorBox error={dpia.error} onRetry={dpia.reload} />
           {dpia.data && (
             <div className="stack">
-              <div className="md"><Markdown remarkPlugins={[remarkGfm]}>{dpia.data.markdown}</Markdown></div>
+              <div className="md"><Markdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{dpia.data.markdown}</Markdown></div>
               <ErrorBox error={dlError} />
               <div className="btn-row no-print">
                 <button className="btn primary" onClick={download}>Descargar DPIA (.md)</button>
@@ -93,14 +108,14 @@ export default function Reports() {
   const id = params.get('analysis') ?? (list.data?.[0] ? String(list.data[0].id) : null)
 
   return (
-    <main className="page">
+    <main className="page wide">
       <PageHead eyebrow="Salidas del análisis" title="Reportes">Reporte resumen y borrador de DPIA generados a partir de los hallazgos del análisis.</PageHead>
       <ErrorBox error={list.error} onRetry={list.reload} />
       {list.loading && !list.data ? <Loading /> : list.data?.length === 0 ? (
         <div className="card empty">Aún no hay análisis completados.</div>
       ) : (
         <>
-          <div className="card no-print" style={{ maxWidth: 520 }}>
+          <div className="card no-print" style={{ maxWidth: 760 }}>
             <div className="field">
               <label htmlFor="analysis">Análisis</label>
               <select id="analysis" value={id ?? ''} onChange={(e) => setParams({ analysis: e.target.value })}>

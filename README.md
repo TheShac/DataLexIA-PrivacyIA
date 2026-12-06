@@ -359,6 +359,7 @@ Todas bajo `/api`. Salvo el login, requieren `Authorization: Bearer <token>` y e
 | Ruta                                                                 | Qué hace                                       |
 | -------------------------------------------------------------------- | ----------------------------------------------- |
 | `POST /auth/login` · `POST /auth/logout` · `GET /auth/me`    | sesión                                         |
+| `POST /auth/change-password`                                 | cambiar la propia contraseña                   |
 | `GET, POST /users` · `PATCH /users/:id` · `GET /users/roles` | usuarios y roles                                |
 | `GET, POST /documents` · `GET, PATCH, DELETE /documents/:id`    | base de conocimiento (`DELETE` archiva)       |
 | `POST /documents/:id/enable` · `/disable`                       | autorizar como fuente                           |

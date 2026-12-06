@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../auth/context'
+import PasswordInput from '../components/PasswordInput'
 import { ErrorBox } from '../components/ui'
 
 export default function Login() {
@@ -41,7 +42,7 @@ export default function Login() {
           </div>
           <div className="field">
             <label htmlFor="password">Contraseña</label>
-            <input id="password" type="password" autoComplete="current-password" required placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <PasswordInput id="password" autoComplete="current-password" required placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
           <ErrorBox error={error} />
           <button className="btn primary" style={{ minHeight: 50 }} disabled={busy}>
